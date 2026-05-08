@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPX 0DTE Bot — Live Dashboard</title>
+    <meta name="description" content="Autonomous SPX 0DTE Credit Spread Trading Bot Dashboard">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+    <!-- HEADER -->
+    <header class="header">
+        <div class="header-left">
+            <div class="logo">
+                <span class="logo-icon">◈</span>
+                <span class="logo-text">SPX 0DTE</span>
+                <span class="logo-sub">AUTONOMOUS BOT</span>
+            </div>
+        </div>
+        <div class="header-center">
+            <div id="bot-status" class="status-badge offline">
+                <span class="status-dot"></span>
+                <span class="status-text">Offline</span>
+            </div>
+            <div id="mode-badge" class="mode-badge paper">PAPER</div>
+        </div>
+        <div class="header-right">
+            <div class="market-clock">
+                <span class="clock-label">ET TIME</span>
+                <span id="et-clock" class="clock-time">--:--:--</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <!-- CONTROLS -->
+        <section class="controls-bar">
+            <button id="start-btn" class="btn btn-start" onclick="startBot()">
+                <span>▶</span> START BOT
+            </button>
+            <button id="stop-btn" class="btn btn-stop" onclick="stopBot()" disabled>
+                <span>■</span> STOP BOT
+            </button>
+            <button id="close-btn" class="btn btn-danger" onclick="forceClose()">
+                <span>⚠</span> FORCE CLOSE ALL
+            </button>
+            <div class="spx-price-display">
+                <span class="price-label">SPX</span>
+                <span id="spx-price" class="price-value">—</span>
+            </div>
+        </section>
+
+        <!-- STATS ROW -->
+        <section class="stats-row">
+            <div class="stat-card">
+                <div class="stat-label">Daily P&L</div>
+                <div class="stat-value" id="daily-pnl">$0.00</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Trades Today</div>
+                <div class="stat-value" id="trade-count">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Win Rate</div>
+                <div class="stat-value" id="win-rate">—</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Open Positions</div>
+                <div class="stat-value" id="open-count">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Budget Used</div>
+                <div class="stat-value" id="budget-used">$0 / $25K</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Bot Status</div>
+                <div class="stat-value" id="bot-state">Idle</div>
+            </div>
+        </section>
+
+        <div class="columns">
+            <!-- LEFT: POSITIONS -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>📊 SPX Open Positions</h2>
+                    <span id="positions-count" class="badge">0</span>
+                </div>
+                <div class="panel-body" id="positions-list">
+                    <div class="empty-state">No open positions</div>
+                </div>
+            </section>
+
+            <!-- RIGHT: IV CRUSH -->
+            <section class="panel">
+                <div class="panel-header">
+                    <h2>🔥 Earnings IV Crush</h2>
+                    <button id="iv-start-btn" class="btn btn-start btn-sm" onclick="startIVBot()">SCAN IV</button>
+                    <span id="iv-count" class="badge">0</span>
+                </div>
+                <div class="panel-body scrollable" id="iv-list">
+                    <div class="empty-state">Scan for earnings opportunities...</div>
+                </div>
+            </section>
+        </div>
+
+        <!-- TRADE LOG -->
+        <section class="panel">
+            <div class="panel-header">
+                <h2>📋 Activity Log</h2>
+                <span id="log-count" class="badge">0</span>
+            </div>
+            <div class="panel-body scrollable" id="trade-log">
+                <div class="empty-state">Waiting for activity...</div>
+            </div>
+        </section>
+
+        <!-- HISTORICAL PERFORMANCE -->
+        <section class="panel history-panel">
+            <div class="panel-header">
+                <h2>📈 Historical Performance (Backtest)</h2>
+                <button class="btn btn-start btn-sm" onclick="runBacktest(event)">RUN FULL TEST</button>
+            </div>
+            <div class="panel-body">
+                <div class="stats-row" style="margin-bottom: 0;">
+                    <div class="stat-card">
+                        <div class="stat-label">Last 7 Days</div>
+                        <div class="stat-value" id="bt-7d-pnl">$0</div>
+                        <div class="stat-sub" id="bt-7d-win">Win: 0%</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Last 30 Days</div>
+                        <div class="stat-value" id="bt-30d-pnl">$0</div>
+                        <div class="stat-sub" id="bt-30d-win">Win: 0%</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Last 6 Months</div>
+                        <div class="stat-value" id="bt-6m-pnl">$0</div>
+                        <div class="stat-sub" id="bt-6m-win">Win: 0%</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RISK PANEL -->
+        <section class="panel risk-panel">
+            <div class="panel-header">
+                <h2>🛡️ Risk Management</h2>
+            </div>
+            <div class="panel-body risk-grid">
+                <div class="risk-item">
+                    <span class="risk-label">Max Risk/Trade</span>
+                    <span class="risk-value" id="risk-max-trade">$2,000</span>
+                </div>
+                <div class="risk-item">
+                    <span class="risk-label">Daily Budget</span>
+                    <span class="risk-value" id="risk-budget">$25,000</span>
+                </div>
+                <div class="risk-item">
+                    <span class="risk-label">Take Profit</span>
+                    <span class="risk-value" id="risk-tp">75%</span>
+                </div>
+                <div class="risk-item">
+                    <span class="risk-label">Force Close</span>
+                    <span class="risk-value" id="risk-close">3:50 PM ET</span>
+                </div>
+                <div class="risk-item">
+                    <span class="risk-label">Consecutive Losses</span>
+                    <span class="risk-value" id="risk-losses">0</span>
+                </div>
+                <div class="risk-item">
+                    <span class="risk-label">Circuit Breaker</span>
+                    <span class="risk-value green" id="risk-circuit">OK</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>SPX 0DTE Autonomous Credit Spread Bot — Paper Trading Mode</p>
+        <p class="footer-disclaimer">⚠️ This system is for educational purposes. Trading options involves substantial risk of loss.</p>
+    </footer>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
