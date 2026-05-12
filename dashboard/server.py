@@ -13,6 +13,7 @@ import config
 from bot import bot
 from iv_bot import iv_bot
 from backtester import BacktestEngine
+from tradingview.webhook import tv_blueprint
 
 logger = logging.getLogger("Dashboard")
 
@@ -22,6 +23,8 @@ app = Flask(__name__,
 )
 app.config["SECRET_KEY"] = config.SECRET_KEY
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
+
+app.register_blueprint(tv_blueprint)
 
 
 # ═══ ROUTES ═══
@@ -71,6 +74,15 @@ def api_iv_start():
 def api_iv_stop():
     iv_bot.stop()
     return jsonify({"success": True})
+
+
+# ═══ TRADINGVIEW SIGNAL ═══
+
+@app.route("/api/tv/signal")
+def api_tv_signal():
+    from tradingview import signal_store
+    signal = signal_store.get()
+    return jsonify({"signal": signal} if signal else {"signal": None})
 
 
 # ═══ BACKTEST ENDPOINTS ═══

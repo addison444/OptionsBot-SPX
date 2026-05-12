@@ -49,6 +49,25 @@ TRADIER_BASE_URL = "https://sandbox.tradier.com/v1"  # sandbox for paper
 # Production: "https://api.tradier.com/v1"
 
 # ═══════════════════════════════════════════
+# TRADINGVIEW WEBHOOK
+# ═══════════════════════════════════════════
+# Secret token — must match what you set in the Pine Script "Webhook Secret" input.
+# Leave empty ("") to disable authentication (not recommended in production).
+TV_WEBHOOK_SECRET = "CAMBIA_ESTO"
+
+# If True, the bot REQUIRES a valid TradingView signal before opening any trade.
+# If False, the bot uses its own internal EMA-50 logic when no TV signal exists.
+TV_SIGNAL_REQUIRED = False
+
+# Maximum age (in minutes) of a TradingView signal before it is considered stale.
+# If the last signal is older than this, it is ignored and the internal filter applies.
+TV_SIGNAL_MAX_AGE_MINUTES = 60
+
+# RSI thresholds used when filtering TV signals
+TV_RSI_OVERBOUGHT = 70     # Avoid put spreads if RSI > this
+TV_RSI_OVERSOLD   = 30     # Avoid call spreads if RSI < this
+
+# ═══════════════════════════════════════════
 # DASHBOARD
 # ═══════════════════════════════════════════
 DASHBOARD_HOST = "0.0.0.0"

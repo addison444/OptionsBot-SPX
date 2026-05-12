@@ -1,0 +1,110 @@
+// ═══════════════════════════════════════════════════════════
+// SPX Options Bot — TradingView Signal Sender
+// Envía alertas webhook al bot cuando hay señal de entrada.
+//
+// INSTRUCCIONES:
+// 1. Abre TradingView → Pine Script Editor → pega este código
+// 2. Agrega el indicador a tu gráfico de SPX (timeframe: 1D o 1H)
+// 3. Crea una alerta → usa "SPX Bot Alert" como condición
+// 4. En el campo "Webhook URL" pon: http://TU-IP:5000/webhook/tradingview
+// 5. En "Message" pega: {{strategy.order.alert_message}}
+//    (TradingView reemplaza esto con el JSON del alert_message abajo)
+// ═══════════════════════════════════════════════════════════
+
+//@version=5
+indicator(title="SPX Options Bot Signals", shorttitle="SPXBot", overlay=true)
+
+// ─── INPUTS ───────────────────────────────────────────────
+ema_length   = input.int(50,   title="EMA Length",        group="Trend")
+rsi_length   = input.int(14,   title="RSI Length",        group="Momentum")
+rsi_ob       = input.int(70,   title="RSI Overbought",    group="Momentum")
+rsi_os       = input.int(30,   title="RSI Oversold",      group="Momentum")
+macd_fast    = input.int(12,   title="MACD Fast",         group="MACD")
+macd_slow    = input.int(26,   title="MACD Slow",         group="MACD")
+macd_signal  = input.int(9,    title="MACD Signal",       group="MACD")
+webhook_secret = input.string("CAMBIA_ESTO", title="Webhook Secret", group="Bot Config")
+
+// ─── CALCULATIONS ─────────────────────────────────────────
+ema50       = ta.ema(close, ema_length)
+rsi         = ta.rsi(close, rsi_length)
+[macd_line, signal_line, hist_line] = ta.macd(close, macd_fast, macd_slow, macd_signal)
+
+above_ema50 = close > ema50
+trend_str   = above_ema50 ? "bullish" : "bearish"
+
+// ─── SUPPORT & RESISTANCE (Pivot Points) ──────────────────
+pivot  = (high[1] + low[1] + close[1]) / 3
+s1     = 2 * pivot - high[1]
+r1     = 2 * pivot - low[1]
+
+// ─── SIGNAL LOGIC ─────────────────────────────────────────
+// Bullish: precio sobre EMA 50 + RSI no sobrecomprado + MACD positivo o cruzando
+bullish_signal = above_ema50 and rsi < rsi_ob and (macd_line > signal_line or hist_line > 0)
+
+// Bearish: precio bajo EMA 50 + RSI no sobrevendido + MACD negativo o cruzando
+bearish_signal = not above_ema50 and rsi > rsi_os and (macd_line < signal_line or hist_line < 0)
+
+// Detectar cambio de condición (solo alertar en el bar que cambia)
+bullish_cross = bullish_signal and not bullish_signal[1]
+bearish_cross = bearish_signal and not bearish_signal[1]
+
+// ─── ACTION ───────────────────────────────────────────────
+action_str =
+  bullish_cross ? "buy_put_spread" :
+  bearish_cross ? "buy_call_spread" :
+  "neutral"
+
+// ─── PLOTS ────────────────────────────────────────────────
+plot(ema50, title="EMA 50", color=color.orange, linewidth=2)
+
+plotshape(bullish_cross, title="Bullish Signal",
+  style=shape.triangleup, location=location.belowbar,
+  color=color.green, size=size.normal)
+
+plotshape(bearish_cross, title="Bearish Signal",
+  style=shape.triangledown, location=location.abovebar,
+  color=color.red, size=size.normal)
+
+bgcolor(above_ema50 ? color.new(color.green, 95) : color.new(color.red, 95))
+
+// ─── ALERT JSON ───────────────────────────────────────────
+// Este JSON se envía al bot cuando se dispara la alerta.
+// TradingView reemplaza las variables {{}} automáticamente.
+alert_json = '{"secret":"' + webhook_secret + '",' +
+  '"action":"'     + action_str              + '",' +
+  '"trend":"'      + trend_str               + '",' +
+  '"above_ema50":' + (above_ema50 ? "true" : "false") + ',' +
+  '"price":'       + str.tostring(close)     + ',' +
+  '"rsi":'         + str.tostring(math.round(rsi, 2))          + ',' +
+  '"macd":'        + str.tostring(math.round(macd_line, 4))    + ',' +
+  '"macd_signal":' + str.tostring(math.round(signal_line, 4))  + ',' +
+  '"support":'     + str.tostring(math.round(s1, 2))           + ',' +
+  '"resistance":'  + str.tostring(math.round(r1, 2))           + '}'
+
+// Disparar alerta cuando hay señal de entrada o salida
+alertcondition(bullish_cross or bearish_cross,
+  title="SPX Bot Alert",
+  message="{alert_json_placeholder}")
+// NOTA: Reemplaza el message de la alerta con el contenido de alert_json
+// manualmente en el cuadro de diálogo de la alerta de TradingView.
+// (TradingView no permite variables dinámicas en alertcondition message)
+
+// ─── INFO TABLE ───────────────────────────────────────────
+var table info = table.new(position.top_right, 2, 6, bgcolor=color.new(color.black, 80), border_width=1)
+if barstate.islast
+    table.cell(info, 0, 0, "EMA 50",      text_color=color.gray)
+    table.cell(info, 1, 0, str.tostring(math.round(ema50, 2)), text_color=color.orange)
+    table.cell(info, 0, 1, "Trend",       text_color=color.gray)
+    table.cell(info, 1, 1, trend_str,     text_color=above_ema50 ? color.green : color.red)
+    table.cell(info, 0, 2, "RSI",         text_color=color.gray)
+    table.cell(info, 1, 2, str.tostring(math.round(rsi, 1)),
+      text_color=rsi > rsi_ob ? color.red : rsi < rsi_os ? color.green : color.white)
+    table.cell(info, 0, 3, "MACD",        text_color=color.gray)
+    table.cell(info, 1, 3, str.tostring(math.round(macd_line, 4)),
+      text_color=macd_line > signal_line ? color.green : color.red)
+    table.cell(info, 0, 4, "Support S1",  text_color=color.gray)
+    table.cell(info, 1, 4, str.tostring(math.round(s1, 2)), text_color=color.aqua)
+    table.cell(info, 0, 5, "Signal",      text_color=color.gray)
+    table.cell(info, 1, 5, action_str,
+      text_color=action_str == "buy_put_spread" ? color.green :
+                 action_str == "buy_call_spread" ? color.red : color.gray)
